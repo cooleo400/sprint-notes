@@ -444,3 +444,42 @@ test('pasting other URLs, or a Jira URL over selected text, is left to the defau
   ui.editor.commands.setTextSelection({ from: 1, to: 5 });
   assert.ok(!paste('https://animoto.atlassian.net/browse/RA-483'));
 });
+
+test('insertTaskAfterCursor adds a sibling right after the to-do holding the cursor, at its nesting level', () => {
+  ui.set('## Today\n\n- [ ] a\n  - [ ] child\n- [ ] b\n');
+  cursorAtEndOf('child');
+  assert.equal(ui.insertTaskAfterCursor('new'), true);
+  assert.equal(ui.insertTaskAfterCursor('newer'), true);
+  assert.equal(ui.get(), '## Today\n\n- [ ] a\n  - [ ] child\n  - [ ] new\n  - [ ] newer\n- [ ] b\n');
+});
+
+test('insertTaskAfterCursor on a heading joins the list below it as the first item', () => {
+  ui.set('## Today\n\n- [ ] a\n\n## This Week\n');
+  cursorAtEndOf('Today');
+  ui.insertTaskAfterCursor('Fix [ABC-1](https://x.atlassian.net/browse/ABC-1)');
+  assert.equal(ui.get(), '## Today\n\n- [ ] Fix [ABC-1](https://x.atlassian.net/browse/ABC-1)\n- [ ] a\n\n## This Week\n');
+});
+
+test('insertTaskAfterCursor after a paragraph starts a new to-do list', () => {
+  ui.set('## Today\n\nfocus\n\n## This Week\n');
+  cursorAtEndOf('focus');
+  ui.insertTaskAfterCursor('new');
+  assert.equal(ui.get(), '## Today\n\nfocus\n\n- [ ] new\n\n## This Week\n');
+});
+
+test('insertTaskAfterCursor does nothing in a read-only file', () => {
+  ui.set('## Today\n\n- [ ] a\n');
+  ui.setReadOnly(true);
+  cursorAtEndOf('a');
+  assert.equal(ui.insertTaskAfterCursor('new'), false);
+  assert.equal(ui.get(), '## Today\n\n- [ ] a\n');
+});
+
+test('setKeepingCursor keeps the cursor on its text when tasks are added above and below it', () => {
+  ui.set('## Today\n\n- [ ] a\n- [ ] b\n\n## This Week\n\n- [ ] w\n');
+  cursorAtEndOf('b');
+  ui.setKeepingCursor('## Today\n\n- [ ] top\n- [ ] a\n- [ ] b\n\n## This Week\n\n- [ ] w\n');
+  ui.setKeepingCursor('## Today\n\n- [ ] top\n- [ ] a\n- [ ] b\n\n## This Week\n\n- [ ] w\n- [ ] end\n');
+  assert.deepEqual(cursorBlock(), { text: 'b', item: 'taskItem' });
+  assert.equal(ui.editor.state.selection.$from.parentOffset, 1);
+});

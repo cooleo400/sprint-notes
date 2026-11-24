@@ -26,13 +26,20 @@ export function splitSections(text) {
 export const joinSections = secs => secs.flatMap(s => (s.head !== null ? [s.head, ...s.body] : s.body)).join('\n');
 
 /**
- * Append an unchecked task to a section (matched case-insensitively), creating the section if missing.
+ * Add an unchecked task to a section (matched case-insensitively), creating the section if missing.
+ * @param {string} text current markdown
+ * @param {string} task
+ * @param {string} section
+ * @param {{top?: boolean}} [opts] top: put it above the section's first top-level task instead of at the end.
+ *   Text above the first task stays above it; a section with no tasks gets it at the end either way.
  * @returns {string} the new markdown
  */
-export function addTask(text, task, section) {
+export function addTask(text, task, section, { top = false } = {}) {
   const secs = splitSections(text);
   let s = secs.find(x => x.name && same(x.name, section));
   if (!s) { s = { name: section, head: '## ' + section, body: [] }; secs.push(s); }
+  const first = top ? s.body.findIndex(l => /^- \[[ xX]\]/.test(l)) : -1;
+  if (first >= 0) { s.body.splice(first, 0, '- [ ] ' + task); return joinSections(secs); }
   if (!trimEnd(s.body).length) s.body.push('');
   s.body.push('- [ ] ' + task, '');
   return joinSections(secs);

@@ -17,6 +17,15 @@ test('addTask appends to the matching section, case-insensitively', () => {
   assert.match(twice, /## Today\n\n- \[ \] a\n- \[ \] b\n\n## This Week/);
 });
 
+test('addTask with top puts the task above the first task, below any intro text', () => {
+  assert.equal(addTask('## Today\n\n- [ ] a\n- [ ] b\n\n## This Week\n', 'new', 'Today', { top: true }), '## Today\n\n- [ ] new\n- [ ] a\n- [ ] b\n\n## This Week\n');
+  assert.equal(addTask('## Today\n\nfocus: ship\n\n- [x] a\n', 'new', 'today', { top: true }), '## Today\n\nfocus: ship\n\n- [ ] new\n- [x] a\n');
+});
+
+test('addTask with top falls back to appending when the section has no tasks', () => {
+  assert.equal(addTask(TEMPLATE, 'first', 'This Week', { top: true }), '## Today\n\n## This Week\n\n- [ ] first\n\n## This Month\n');
+});
+
 test('addTask creates a missing section at the end', () => {
   assert.equal(addTask('## Today\n', 'x', 'This Month'), '## Today\n\n## This Month\n\n- [ ] x\n');
   assert.equal(addTask('', 'x', 'Today'), '\n## Today\n\n- [ ] x\n');

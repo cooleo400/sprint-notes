@@ -31,7 +31,7 @@ The app is ad-hoc signed rather than signed with an Apple Developer ID. That's f
     npm start          # build the editor bundle and run the app from source
     npm test           # unit tests, then end-to-end tests
     npm run test:unit  # fast: sprint logic + editor behaviour in jsdom (~1s)
-    npm run test:e2e   # 34 scenarios in a real Electron window (on Linux: xvfb-run -a npm run test:e2e)
+    npm run test:e2e   # 35 scenarios in a real Electron window (on Linux: xvfb-run -a npm run test:e2e)
     npm run icon       # regenerate build/icon.png and build/icon.icns from build/icon.svg (macOS)
 
 `src/` is bundled by esbuild into `dist/app.js`; `npm run dist` packages it with electron-builder into `release/`. Both folders are generated and git-ignored.
@@ -45,6 +45,7 @@ First launch asks for a notes folder. It holds `current.md` plus an `archive/` f
 The editor is rich text: you never see markdown syntax, but the file on disk is still plain markdown.
 
 - ⌘N from anywhere jumps to the quick-add box on the current sprint; Esc returns to the editor.
+- In quick add, ↩ adds the task to the end of the chosen section, ⇧↩ adds it to the top, and ⌥↩ inserts it right after the item your editor cursor is on (at the same nesting level), whatever section is chosen.
 - Shortcuts (⌘ or Ctrl): B bold, I italic, T to-do (only the current line; press again to turn it back into text), ↩ check/uncheck a to-do, ⇧⌘X strikethrough, ⌘E inline code, ⌘L link, ⌥⌘1/2/3 headings, ⌘K search.
 - Type `* ` or `- ` to start a bullet, `1. ` for a numbered list, `[] ` for a to-do, `# ` / `## ` / `### ` for headings, `> ` for a quote.
 - Tab nests the current line (to-do, bullet, heading or paragraph) under the item above it; ⇧Tab moves it back out. A line with no list item above it has nothing to nest under, so Tab leaves it in place. The Today / This Week / This Month headings never nest. Enter on an empty item outdents it, then leaves the list.

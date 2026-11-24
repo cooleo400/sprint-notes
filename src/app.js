@@ -84,11 +84,19 @@ function changed(text) { ui.set(text); return save(); }
 $('#fmt').addEventListener('mousedown', e => e.preventDefault());
 $('#fmt').addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b) ui.run(b.dataset.cmd); });
 
+/* Quick add: ↩ appends to the chosen section, ⇧↩ puts the task at its top, ⌥↩ inserts it after the item the
+   editor's cursor is on (ignoring the section picker). */
 $('#add').addEventListener('keydown', async e => {
-  if (e.key !== 'Enter' || !e.target.value.trim()) return;
-  const sec = $('#sec').value;
+  if (e.key !== 'Enter' || e.isComposing || e.metaKey || e.ctrlKey || !e.target.value.trim()) return;
+  e.preventDefault();
   const task = shortenIssueUrls(e.target.value.trim()); e.target.value = '';
-  await changed(addTask(ui.get(), task, sec));
+  if (e.altKey) {
+    if (ui.insertTaskAfterCursor(task)) await save();
+    return;
+  }
+  const sec = $('#sec').value;
+  ui.setKeepingCursor(addTask(ui.get(), task, sec, { top: e.shiftKey })); // so a following ⌥↩ still lands by the cursor
+  await save();
   if (ui.folded().includes(sec.toLowerCase())) $('#status').textContent = `Added to ${sec} (folded)`;
 });
 

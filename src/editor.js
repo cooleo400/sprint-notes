@@ -1,6 +1,7 @@
 /* Rich-text (WYSIWYG) editor. The document is stored as markdown, but the user never sees the syntax:
    tiptap-markdown parses markdown into ProseMirror nodes on set() and serializes them back on get(). */
-import { Editor, Extension } from '@tiptap/core';
+import { Editor, Extension, createNodeFromContent } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { BulletList, TaskList, TaskItem } from '@tiptap/extension-list';
 import taskLists from 'markdown-it-task-lists';
@@ -97,6 +98,39 @@ function commands(editor, askLink) {
     },
     date: () => c().insertContent(new Date().toLocaleDateString('en-CA')).run()
   };
+}
+
+/**
+ * Insert an unchecked to-do directly after the item holding the selection, as its sibling at the same depth.
+ * Outside a to-do, the new task goes after the selection's top-level block, joining the to-do list that follows
+ * it if there is one. The selection moves into the new task, so repeated calls add tasks in order. Works while
+ * the editor is blurred, as ProseMirror keeps its selection.
+ * @param {import('@tiptap/core').Editor} editor
+ * @param {string} task inline markdown, e.g. `Fix [ABC-1](https://…/browse/ABC-1)`
+ * @returns {boolean} false when the editor is read-only
+ */
+function insertTaskAfterCursor(editor, task) {
+  if (!editor.isEditable) return false;
+  const { state } = editor, { schema } = state, $from = state.selection.$from;
+  const html = editor.storage.markdown.parser.parse('- [ ] ' + task);
+  let item = null;
+  createNodeFromContent(html, schema).descendants(n => { if (!item && n.type.name === 'taskItem') item = n; return !item; });
+  if (!item) return false;
+
+  let depth = $from.depth;
+  while (depth > 0 && $from.node(depth).type.name !== 'taskItem') depth--;
+  let pos, insert;
+  if (depth > 0) { pos = $from.after(depth); insert = item; }
+  else {
+    pos = $from.depth ? $from.after(1) : $from.pos;
+    const next = state.doc.nodeAt(pos);
+    if (next?.type.name === 'taskList') { pos += 1; insert = item; } else insert = schema.nodes.taskList.create(null, item);
+  }
+  const tr = state.tr.insert(pos, insert);
+  const itemStart = insert === item ? pos : pos + 1; // position of the taskItem node
+  tr.setSelection(TextSelection.near(tr.doc.resolve(itemStart + 2 + item.firstChild.content.size), -1)); // end of its text
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
 }
 
 /* "/" menu */
@@ -212,8 +246,24 @@ export function createEditor({ parent, onChange, onOpen, askLink, onFoldChange =
       loading = !user;
       try { editor.commands.setContent(text, { emitUpdate: !!user }); } finally { loading = false; }
     },
+    /**
+     * Replace the document like set(), but keep the cursor on the same text when the change is elsewhere, e.g.
+     * a task quick-added above or below it. setContent alone moves the cursor to the end of the document.
+     * @param {string} text markdown
+     */
+    setKeepingCursor(text) {
+      const before = editor.state.doc, pos = editor.state.selection.from;
+      this.set(text);
+      const after = editor.state.doc;
+      const start = before.content.findDiffStart(after.content);
+      if (start === null) return editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(after.resolve(Math.min(pos, after.content.size)))));
+      const end = before.content.findDiffEnd(after.content);
+      const mapped = pos <= start ? pos : pos >= end.a ? pos + (end.b - end.a) : null;
+      if (mapped !== null) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(after.resolve(mapped))));
+    },
     setReadOnly: b => editor.setEditable(!b, false),
     focus: () => editor.commands.focus('end'),
+    insertTaskAfterCursor: task => insertTaskAfterCursor(editor, task),
     toggleFold: (name, force) => toggleFold(editor.view, name, force),
     setFolded: names => setFolded(editor.view, names),
     folded: () => getFolded(editor.state),

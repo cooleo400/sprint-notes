@@ -742,6 +742,21 @@ await test('34 ⌘N quick add with a pasted Jira URL shows just the key', async 
   has(c.cur(), '- [ ] Review [RA-483](https://animoto.atlassian.net/browse/RA-483)');
 });
 
+await test('35 quick add: Shift+Enter adds to the top, Alt+Enter inserts after the editor cursor', { pre: '## Today\n\n- [ ] a\n- [ ] b\n\n## This Week\n' }, async c => {
+  const { win } = c;
+  await win.locator('.tiptap li p').getByText('a', { exact: true }).click(); await win.keyboard.press('End');
+  await win.keyboard.press('Meta+n');
+  await win.keyboard.type('top'); await win.keyboard.press('Shift+Enter');
+  assert.equal(await win.inputValue('#add'), '');
+  await win.selectOption('#sec', 'This Week'); await win.keyboard.type('weekly'); await win.keyboard.press('Enter');
+  await win.focus('#add');
+  await win.keyboard.type('after a'); await win.keyboard.press('Alt+Enter');
+  await win.keyboard.type('after that'); await win.keyboard.press('Alt+Enter');
+  assert.equal(await win.evaluate(() => document.activeElement.id), 'add');
+  await c.settle();
+  assert.equal(c.cur(), '## Today\n\n- [ ] top\n- [ ] a\n- [ ] after a\n- [ ] after that\n- [ ] b\n\n## This Week\n\n- [ ] weekly\n');
+});
+
 console.log('\n' + results.map(r => `${r[0]}  ${r[1]}${r[2] ? '\n      ' + r[2] : ''}`).join('\n'));
 const f = results.filter(r => r[0] === 'FAIL').length;
 console.log(`\n${results.length - f}/${results.length} passed`);
