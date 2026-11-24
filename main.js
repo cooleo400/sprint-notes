@@ -59,6 +59,9 @@ ipcMain.handle('read', (e, n) => fs.readFileSync(safe(n), 'utf8'));
 ipcMain.handle('write', (e, n, t) => fs.writeFileSync(safe(n), t));
 ipcMain.handle('archives', () =>
   fs.readdirSync(path.join(root, 'archive')).filter(f => f.endsWith('.md')).sort().reverse());
+// Modification times let auto end find a sprint that was ended in the last day (filenames carry only a date).
+ipcMain.handle('archiveTimes', () => Object.fromEntries(fs.readdirSync(path.join(root, 'archive')).filter(f => f.endsWith('.md'))
+  .map(f => [f, fs.statSync(path.join(root, 'archive', f)).mtimeMs])));
 ipcMain.handle('archiveWrite', (e, base, text) => {
   let name = `archive/${base}.md`, i = 2;
   while (fs.existsSync(safe(name))) name = `archive/${base}-${i++}.md`;

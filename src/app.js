@@ -1,7 +1,7 @@
 import { createEditor } from './editor.js';
-import { addTask, countSprintTasks, endSprint, restoreSprint } from './sprint.js';
+import { addTask, countSprintTasks, endSprint, restoreSprint, mergeArchive } from './sprint.js';
 import { RANGES, pickFiles, buildExport, exportTitle, exportFileName } from './export.js';
-import { sortArchives, archiveDisplayName, archiveLabel, renamedArchive } from './archive.js';
+import { sortArchives, archiveDisplayName, archiveLabel, renamedArchive, recentArchive } from './archive.js';
 import { normalizeJiraBase, parseProjectKeys, shortenIssueUrls } from './jira.js';
 import { THEME, PRESETS, withDefaults, resolveTheme, themeVars, readableOn, isIsoDate } from './settings.js';
 import { addDays, defaultAutoEndDate, isAutoEndDue, nextAutoEndDate } from './schedule.js';
@@ -101,18 +101,24 @@ $('#add').addEventListener('keydown', async e => {
 });
 
 /* end sprint */
-function ask(done, open) {
+function ask(done, open, recent) {
   const dg = $('#dlg');
-  $('#dmsg').textContent = open
+  $('#dmsg').textContent = (open
     ? `${open} unfinished task${open > 1 ? 's' : ''} in Today and This Week. Carry ${open > 1 ? 'them' : 'it'} over to the next sprint, or archive ${open > 1 ? 'them' : 'it'} as not done? (${done} completed will be archived.)`
-    : `Archive ${done} completed task${done > 1 ? 's' : ''} and clear Today and This Week?`;
+    : `Archive ${done} completed task${done > 1 ? 's' : ''} and clear Today and This Week?`) +
+    (recent ? ` A sprint was ended in the last 24 hours, so archived tasks will be added to ${archiveDisplayName(recent)}.` : '');
   $('#darch').hidden = !open; $('#dcarry').hidden = false; $('#dcarry').textContent = open ? 'Carry over' : 'Archive';
   dg.returnValue = ''; dg.showModal();
   return new Promise(res => (dg.onclose = () => res(dg.returnValue)));
 }
+/** The archived sprint ended in the last 24 hours, if any, which End sprint adds to instead of writing a new file. */
+const findRecentArchive = async () => recentArchive(await api.archiveTimes(), Date.now(), addDays(today(), -1));
 /**
- * Archive Today and This Week of current.md, whether or not it is the file on screen.
- * @returns {Promise<{done: number, open: number, total: number} | null>} task counts, or null when there was nothing to archive
+ * Archive Today and This Week of current.md, whether or not it is the file on screen. Tasks go into a sprint
+ * ended in the last 24 hours when there is one, so ending twice in a row doesn't leave a second, near-empty archive.
+ * @param {{carry: boolean}} opts
+ * @returns {Promise<{done: number, open: number, total: number, mergedInto: string | null} | null>} task counts and
+ *   the archive merged into, or null when there was nothing to archive
  */
 async function performEndSprint({ carry }) {
   if (timer) await save();
@@ -121,19 +127,22 @@ async function performEndSprint({ carry }) {
   if (!counts.total) return null;
   const date = today();
   const { archive, current } = endSprint(text, { carry: carry && counts.open > 0, date });
-  await api.archiveWrite(`${date}_sprint`, archive);
+  const recent = await findRecentArchive();
+  if (recent) await api.write('archive/' + recent, mergeArchive(await api.read('archive/' + recent), archive));
+  else await api.archiveWrite(`${date}_sprint`, archive);
   if (isCur()) await changed(current);
   else { await api.write('current.md', current); disk = current; }
   await refreshArchives();
-  return counts;
+  if (recent && file === 'archive/' + recent) await openFile(file, '', { focusEditor: false }); // show the merged tasks
+  return { ...counts, mergedInto: recent };
 }
 async function onEndSprint() {
   const { done, open, total } = countSprintTasks(ui.get());
   if (!total) { $('#status').textContent = 'Nothing to archive'; return; }
-  const choice = await ask(done, open);
+  const choice = await ask(done, open, await findRecentArchive());
   if (!choice || choice === 'cancel') return;
-  await performEndSprint({ carry: choice === 'carry' });
-  $('#status').textContent = 'Sprint archived';
+  const counts = await performEndSprint({ carry: choice === 'carry' });
+  $('#status').textContent = counts?.mergedInto ? `Sprint archived · added to ${archiveDisplayName(counts.mergedInto)}` : 'Sprint archived';
 }
 $('#end').onclick = onEndSprint;
 
@@ -197,7 +206,8 @@ async function checkAutoEnd() {
     const next = nextAutoEndDate(settings.autoEndDate, today(), settings.sprintWeeks);
     await saveSettings({ autoEndDate: next });
     renderAutoEnd();
-    $('#status').textContent = counts ? `Sprint ended automatically · next on ${next}` : `Nothing to archive · next auto end on ${next}`;
+    const merged = counts?.mergedInto ? ` · added to ${archiveDisplayName(counts.mergedInto)}` : '';
+    $('#status').textContent = counts ? `Sprint ended automatically${merged} · next on ${next}` : `Nothing to archive · next auto end on ${next}`;
   } finally { autoEnding = false; }
 }
 

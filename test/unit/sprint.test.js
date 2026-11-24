@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitSections, joinSections, addTask, countSprintTasks, endSprint, restoreSprint } from '../../src/sprint.js';
+import { splitSections, joinSections, addTask, countSprintTasks, endSprint, restoreSprint, mergeArchive } from '../../src/sprint.js';
 
 const TEMPLATE = '## Today\n\n## This Week\n\n## This Month\n';
 
@@ -89,4 +89,20 @@ test('restoreSprint undoes endSprint', () => {
 test('restoreSprint creates missing sections ahead of This Month', () => {
   const out = restoreSprint('## This Month\n\n- [ ] M\n', '# Sprint ended d\n\n## Today\n\n- [x] a\n\n## This Week\n\n- [x] w\n');
   assert.equal(out, '## Today\n\n- [x] a\n\n## This Week\n\n- [x] w\n\n## This Month\n\n- [ ] M\n');
+});
+
+test('mergeArchive adds tasks after those already in each section and drops placeholders', () => {
+  const existing = '# Sprint ended 2026-11-23\n\n## Today\n\n- [x] old A\n  - note\n\n## This Week\n\n_Nothing archived_\n';
+  const { archive } = endSprint(MIX, { carry: true, date: '2026-11-24' });
+  assert.equal(mergeArchive(existing, archive), '# Sprint ended 2026-11-23\n\n## Today\n\n- [x] old A\n  - note\n- [x] done A\n  - note under A\n\n## This Week\n\n- [x] done D\n');
+});
+
+test('mergeArchive leaves the archive unchanged when nothing new was archived', () => {
+  const existing = '# Sprint ended 2026-11-23\n\n## Today\n\n- [x] old A\n\n## This Week\n\n_Nothing archived_\n';
+  const { archive } = endSprint('## Today\n\n- [ ] open\n\n## This Week\n', { carry: true, date: '2026-11-24' });
+  assert.equal(mergeArchive(existing, archive), existing);
+});
+
+test('mergeArchive creates sections missing from a hand-edited archive', () => {
+  assert.equal(mergeArchive('# Sprint ended d\n\n## Today\n\n- [x] a', '# Sprint ended e\n\n## This Week\n\n- [x] w\n'), '# Sprint ended d\n\n## Today\n\n- [x] a\n\n## This Week\n\n- [x] w\n');
 });

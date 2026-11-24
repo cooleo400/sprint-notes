@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   write: (n, t) => i.invoke('write', n, t),
   archives: () => i.invoke('archives'),
   archiveWrite: (b, t) => i.invoke('archiveWrite', b, t),
+  archiveTimes: () => i.invoke('archiveTimes'),
   search: q => i.invoke('search', q),
   open: u => i.invoke('open', u),
   saveExport: (name, text) => i.invoke('saveExport', name, text),

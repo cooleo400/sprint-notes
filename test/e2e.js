@@ -126,17 +126,18 @@ await test('06 end sprint, all done: archived with sub-notes, slate cleared, mon
 });
 
 const MIX = '## Today\n\n- [x] done A\n- [ ] open B\n  - [ ] child\n  - detail\n\n## This Week\n\n- [ ] open C\n- [x] done D\n\n## This Month\n\n- [ ] M\n';
-await test('07 carry over, then archive remaining as not done (same-day -2 file)', { pre: MIX }, async c => {
+await test('07 carry over, then archive remaining as not done into the sprint just ended', { pre: MIX }, async c => {
   const msg = await c.endSprint('#dcarry');
   has(msg, '2 unfinished', '2 completed');
   const a = c.read(`${today}_sprint.md`);
   has(a, 'done A', 'done D'); lacks(a, 'open B', 'open C');
   assert.match(c.cur(), /## Today\n\n- \[ \] open B\n  - \[ \] child\n  - detail\n\n## This Week\n\n- \[ \] open C\n\n## This Month\n\n- \[ \] M\n/);
-  await c.endSprint('#darch');
-  assert.deepEqual(c.arch(), [`${today}_sprint-2.md`, `${today}_sprint.md`]);
-  has(c.read(`${today}_sprint-2.md`), '- [ ] open B _(not done)_\n  - [ ] child\n  - detail', '- [ ] open C _(not done)_');
+  has(await c.endSprint('#darch'), `added to ${today}`);
+  assert.deepEqual(c.arch(), [`${today}_sprint.md`]);
+  assert.equal(c.read(`${today}_sprint.md`), `# Sprint ended ${today}\n\n## Today\n\n- [x] done A\n- [ ] open B _(not done)_\n  - [ ] child\n  - detail\n\n## This Week\n\n- [x] done D\n- [ ] open C _(not done)_\n`);
   assert.match(c.cur(), /^## Today\n\n## This Week\n\n## This Month\n\n- \[ \] M\n$/);
-  assert.equal(await c.win.locator('#arch li[data-f]').count(), 2);
+  assert.equal(await c.win.locator('#arch li[data-f]').count(), 1);
+  has(await c.win.textContent('#status'), `Sprint archived · added to ${today}`);
 });
 
 await test('08 cancel button and Escape change nothing', { pre: MIX }, async c => {
@@ -657,6 +658,14 @@ await test('30 auto end sprint: off by default, checkbox saves a future date, en
     await c2.win.evaluate(() => window.dispatchEvent(new Event('focus'))); await c2.win.waitForTimeout(400);
     assert.equal(c2.arch().filter(n => n.startsWith(today)).length, 1, 'does not run twice');
   } finally { await c2.app.close(); }
+});
+
+await test('36 auto end sprint merges into a sprint ended in the last 24 hours', { pre: MIX, config: { autoEnd: true, autoEndDate: addDaysIso(0), sprintWeeks: 2 }, archives: { [today + '_sprint.md']: `# Sprint ended ${today}\n\n## Today\n\n- [x] ended by hand\n\n## This Week\n\n_Nothing archived_\n` } }, async c => {
+  await c.win.waitForFunction(() => document.querySelector('#status').textContent.includes('automatically'), null, { timeout: 5000 });
+  has(await c.win.textContent('#status'), `added to ${today}`);
+  assert.deepEqual(c.arch(), [today + '_sprint.md'], 'no second archive');
+  assert.equal(c.read(today + '_sprint.md'), `# Sprint ended ${today}\n\n## Today\n\n- [x] ended by hand\n- [x] done A\n\n## This Week\n\n- [x] done D\n`);
+  has(c.cur(), '- [ ] open B', '- [ ] open C'); lacks(c.cur(), 'done A', 'done D');
 });
 
 await test('31 settings: colour mode, accent presets, advanced overrides; preview, cancel, reset, relaunch', async c => {

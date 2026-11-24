@@ -49,3 +49,21 @@ export function renamedArchive(name, label, existing) {
   if (next !== name && existing.some(e => e.toLowerCase() === next.toLowerCase())) return { error: 'Another archived sprint already has that name.' };
   return { name: next };
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The archived sprint ended in the last 24 hours, for auto end to merge into instead of writing a second archive.
+ * A file counts when it was modified within the last 24 hours and its filename date is today or yesterday, so
+ * an old archive that was merely touched (copied, edited outside the app) is never picked.
+ * @param {Record<string, number>} times filename (without `archive/`) → modification time in ms
+ * @param {number} now current time in ms
+ * @param {string} yesterday local date one day before today, YYYY-MM-DD
+ * @returns {string | null} the newest such filename
+ */
+export function recentArchive(times, now, yesterday) {
+  const hits = Object.entries(times)
+    .filter(([name, mtime]) => now - mtime <= DAY_MS && (parseArchiveName(name)?.date || '') >= yesterday)
+    .map(([name]) => name);
+  return hits.length ? sortArchives(hits).pop() : null;
+}

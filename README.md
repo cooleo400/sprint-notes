@@ -31,7 +31,7 @@ The app is ad-hoc signed rather than signed with an Apple Developer ID. That's f
     npm start          # build the editor bundle and run the app from source
     npm test           # unit tests, then end-to-end tests
     npm run test:unit  # fast: sprint logic + editor behaviour in jsdom (~1s)
-    npm run test:e2e   # 35 scenarios in a real Electron window (on Linux: xvfb-run -a npm run test:e2e)
+    npm run test:e2e   # 36 scenarios in a real Electron window (on Linux: xvfb-run -a npm run test:e2e)
     npm run icon       # regenerate build/icon.png and build/icon.icns from build/icon.svg (macOS)
 
 `src/` is bundled by esbuild into `dist/app.js`; `npm run dist` packages it with electron-builder into `release/`. Both folders are generated and git-ignored.
@@ -68,6 +68,8 @@ Settings live in the app's `config.json` (in Electron's user data folder), not i
 Tick *Auto end sprint at* beside End sprint and pick a date (it starts one sprint length from today). The first time the app is open on or after that date, the sprint ends by itself: completed tasks are archived and unfinished ones carry over, with no dialog. The date then moves forward by one sprint length. It's off by default.
 
 ## Archived sprints
+
+Ending a sprint within 24 hours of the last one, by hand or automatically, adds the archived tasks to that sprint instead of creating a second archive. The End sprint dialog tells you when this will happen.
 
 Right-click an archived sprint in the sidebar:
 

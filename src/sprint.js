@@ -117,3 +117,33 @@ export function restoreSprint(current, archived) {
   }
   return joinSections(secs);
 }
+
+const PLACEHOLDER = '_Nothing archived_';
+
+/**
+ * Merge a newly built archive (from endSprint) into an existing archived sprint: each section's tasks go after
+ * the tasks already in the matching section, which is created at the end if missing. The existing title stays,
+ * and `_Nothing archived_` placeholders are dropped wherever tasks arrive.
+ * @param {string} existing archived sprint markdown
+ * @param {string} added archive markdown from endSprint
+ * @returns {string} the merged markdown; `existing` unchanged when `added` holds no tasks
+ */
+export function mergeArchive(existing, added) {
+  const secs = splitSections(existing.replace(/\r\n/g, '\n'));
+  for (const a of splitSections(added)) {
+    if (!a.name) continue;
+    const lines = trimEnd(a.body.filter(l => l.trim() !== PLACEHOLDER));
+    while (lines.length && !lines[0].trim()) lines.shift();
+    if (!lines.length) continue;
+    let s = secs.find(x => x.name && same(x.name, a.name));
+    if (!s) {
+      const last = secs[secs.length - 1];
+      if (last.body.length && last.body[last.body.length - 1] !== '') last.body.push('');
+      s = { name: a.name, head: '## ' + a.name, body: [] }; secs.push(s);
+    }
+    const rest = trimEnd(s.body.filter(l => l.trim() !== PLACEHOLDER));
+    while (rest.length && !rest[0].trim()) rest.shift();
+    s.body = ['', ...rest, ...lines, ''];
+  }
+  return joinSections(secs);
+}
