@@ -99,6 +99,12 @@ $('#add').addEventListener('keydown', async e => {
   await save();
   if (ui.folded().includes(sec.toLowerCase())) $('#status').textContent = `Added to ${sec} (folded)`;
 });
+// While the box is focused, its placeholder lists the insert keys; the hover tooltip is too slow to notice.
+{
+  const add = $('#add'), idle = add.placeholder;
+  add.addEventListener('focus', () => { add.placeholder = '↩ add to end · ⇧↩ to top · ⌥↩ after cursor'; });
+  add.addEventListener('blur', () => { add.placeholder = idle; });
+}
 
 /* end sprint */
 function ask(done, open, recent) {

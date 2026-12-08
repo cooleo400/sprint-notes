@@ -754,7 +754,10 @@ await test('34 ⌘N quick add with a pasted Jira URL shows just the key', async 
 await test('35 quick add: Shift+Enter adds to the top, Alt+Enter inserts after the editor cursor', { pre: '## Today\n\n- [ ] a\n- [ ] b\n\n## This Week\n' }, async c => {
   const { win } = c;
   await win.locator('.tiptap li p').getByText('a', { exact: true }).click(); await win.keyboard.press('End');
+  const idle = await win.getAttribute('#add', 'placeholder');
+  has(idle, 'Quick add');
   await win.keyboard.press('Meta+n');
+  assert.equal(await win.getAttribute('#add', 'placeholder'), '↩ add to end · ⇧↩ to top · ⌥↩ after cursor');
   await win.keyboard.type('top'); await win.keyboard.press('Shift+Enter');
   assert.equal(await win.inputValue('#add'), '');
   await win.selectOption('#sec', 'This Week'); await win.keyboard.type('weekly'); await win.keyboard.press('Enter');
@@ -764,6 +767,8 @@ await test('35 quick add: Shift+Enter adds to the top, Alt+Enter inserts after t
   assert.equal(await win.evaluate(() => document.activeElement.id), 'add');
   await c.settle();
   assert.equal(c.cur(), '## Today\n\n- [ ] top\n- [ ] a\n- [ ] after a\n- [ ] after that\n- [ ] b\n\n## This Week\n\n- [ ] weekly\n');
+  await win.click(ED);
+  assert.equal(await win.getAttribute('#add', 'placeholder'), idle);
 });
 
 await test('37 editor right-click: spelling suggestions replace the word; edit actions always offered', {
