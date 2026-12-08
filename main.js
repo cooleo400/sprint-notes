@@ -119,6 +119,29 @@ function windowBackground() {
   return isHex(bg) ? bg : '#1c1c1e';
 }
 
+/**
+ * Builds the right-click menu: spelling suggestions for a misspelled word, then the standard edit actions.
+ * Electron underlines misspellings on its own but shows no menu unless the app supplies one.
+ * @param {Electron.WebContents} wc - the window's web contents, used to replace the word or learn it
+ * @param {Electron.ContextMenuParams} p - what was clicked, including the misspelled word and suggestions
+ * @returns {Electron.MenuItemConstructorOptions[]} menu items; empty when there is nothing to offer
+ */
+function contextMenuTemplate(wc, p) {
+  const items = [];
+  if (p.misspelledWord) {
+    items.push(...p.dictionarySuggestions.map(s => ({ label: s, click: () => wc.replaceMisspelling(s) })));
+    if (!p.dictionarySuggestions.length) items.push({ label: 'No Guesses Found', enabled: false });
+    items.push({ label: 'Learn Spelling', click: () => wc.session.addWordToSpellCheckerDictionary(p.misspelledWord) });
+    items.push({ type: 'separator' });
+  }
+  if (p.isEditable) {
+    items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' });
+  } else if (p.selectionText.trim()) {
+    items.push({ role: 'copy' });
+  }
+  return items;
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1200, height: 800, minWidth: 760, minHeight: 480,
@@ -128,6 +151,10 @@ function createWindow() {
   const ext = url => { if (/^https?:/.test(url)) shell.openExternal(url); };
   win.webContents.setWindowOpenHandler(({ url }) => { ext(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); ext(url); });
+  win.webContents.on('context-menu', (e, p) => {
+    const items = contextMenuTemplate(win.webContents, p);
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
+  });
   win.loadFile('index.html');
 }
 app.whenReady().then(() => {

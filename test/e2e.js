@@ -766,6 +766,37 @@ await test('35 quick add: Shift+Enter adds to the top, Alt+Enter inserts after t
   assert.equal(c.cur(), '## Today\n\n- [ ] top\n- [ ] a\n- [ ] after a\n- [ ] after that\n- [ ] b\n\n## This Week\n\n- [ ] weekly\n');
 });
 
+await test('37 editor right-click: spelling suggestions replace the word; edit actions always offered', {
+  pre: '## Today\n\n- [ ] fix the bug\n\n## This Week\n\n## This Month\n'
+}, async c => {
+  const { win, app } = c;
+  // Record the menu instead of opening it: a native popup blocks the test.
+  // macOS only spellchecks a focused window, which a Playwright-launched one may not be.
+  await app.evaluate(({ Menu, BrowserWindow }) => {
+    global.__ctx = [];
+    Menu.prototype.popup = function () { global.__ctx.push(this); };
+    const w = BrowserWindow.getAllWindows()[0]; w.show(); w.focus(); w.webContents.focus();
+  });
+  const li = win.locator('.tiptap li', { hasText: 'fix the bug' }).first();
+  await li.click(); await win.keyboard.press('End'); await win.keyboard.type(' recieve ');
+  // Chromium spellchecks asynchronously, so wait, then sweep right-clicks across the line until one lands on the word.
+  await win.waitForTimeout(2000);
+  const b = await li.boundingBox();
+  const last = () => app.evaluate(() => global.__ctx.at(-1)?.items.map(i => ({ label: i.label, role: i.role })));
+  let items;
+  for (let x = b.x; x < b.x + b.width && !items?.some(i => i.label === 'receive'); x += 6) {
+    await win.mouse.click(x, b.y + b.height / 2, { button: 'right' });
+    items = await last();
+  }
+  assert.ok(items?.some(i => i.label === 'receive'), `no suggestion "receive"; last menu: ${JSON.stringify(items)}`);
+  assert.ok(items.some(i => i.label === 'Learn Spelling'));
+  assert.deepEqual(items.filter(i => i.role).map(i => i.role), ['cut', 'copy', 'paste', 'selectall']);
+
+  await app.evaluate(() => global.__ctx.at(-1).items.find(i => i.label === 'receive').click());
+  await c.settle();
+  has(c.cur(), '- [ ] fix the bug receive');
+});
+
 console.log('\n' + results.map(r => `${r[0]}  ${r[1]}${r[2] ? '\n      ' + r[2] : ''}`).join('\n'));
 const f = results.filter(r => r[0] === 'FAIL').length;
 console.log(`\n${results.length - f}/${results.length} passed`);
